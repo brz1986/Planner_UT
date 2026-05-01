@@ -1,0 +1,117 @@
+import { useState } from "react"; import { Card, CardContent } from "@/components/ui/card"; import { Button } from "@/components/ui/button"; import { Input } from "@/components/ui/input";
+
+// ===== ENTERPRISE COMPLETA ===== // Dipendenze automatiche (FS), ricalcolo date, carico risorse %, gantt timeline
+
+const HOURS_PER_DAY = 8;
+
+function addDays(date, days) { const d = new Date(date); d.setDate(d.getDate() + days); return d.toISOString().slice(0, 10); }
+
+function daysBetween(start, end) { return (new Date(end) - new Date(start)) / (1000 * 60 * 60 * 24) + 1; }
+
+export default function EnterpriseFull() { const [tasks, setTasks] = useState([]);
+
+const [form, setForm] = useState({ name: "", assignee: "", start: "", duration: 1, effort: 8, dependency: "", // ID task predecessore (FS) });
+
+const handleChange = (e) => { setForm({ ...form, [e.target.name]: e.target.value }); };
+
+// ===== LOGICA DIPENDENZE FS ===== const resolveStart = (task) => { if (!task.dependency) return task.start;
+
+const parent = tasks.find(t => t.id.toString() === task.dependency);
+if (!parent) return task.start;
+
+return addDays(parent.end, 1);
+
+};
+
+const addTask = () => { if (!form.name) return;
+
+let start = form.start;
+
+const tempTask = { ...form };
+start = resolveStart(tempTask);
+
+const end = addDays(start, form.duration - 1);
+
+const newTask = {
+  id: Date.now(),
+  ...form,
+  start,
+  end,
+  duration: Number(form.duration),
+  effort: Number(form.effort)
+};
+
+setTasks([...tasks, newTask]);
+
+};
+
+// ===== RESOURCE LOAD % ===== const resourceLoad = {}; tasks.forEach(t => { const load = (t.effort / HOURS_PER_DAY) / t.duration; resourceLoad[t.assignee] = (resourceLoad[t.assignee] || 0) + load; });
+
+// ===== KPI ===== const total = tasks.length; const delayed = tasks.filter(t => new Date(t.end) < new Date()).length;
+
+// ===== GANTT ===== const baseDate = tasks.length ? new Date(Math.min(...tasks.map(t => new Date(t.start)))) : new Date();
+
+return ( <div className="p-6 grid gap-6">
+
+{/* KPI */}
+  <div className="grid grid-cols-3 gap-4">
+    <Card><CardContent className="p-4">Task: {total}</CardContent></Card>
+    <Card><CardContent className="p-4">In ritardo: {delayed}</CardContent></Card>
+    <Card><CardContent className="p-4">Risorse: {Object.keys(resourceLoad).length}</CardContent></Card>
+  </div>
+
+  {/* RISORSE */}
+  <Card>
+    <CardContent className="p-4">
+      <h3 className="font-semibold">Carico risorse (%)</h3>
+      {Object.entries(resourceLoad).map(([name, val]) => (
+        <div key={name} className="flex justify-between">
+          <span>{name}</span>
+          <span style={{ color: val > 1 ? 'red' : 'black' }}>
+            {Math.round(val * 100)}%
+          </span>
+        </div>
+      ))}
+    </CardContent>
+  </Card>
+
+  {/* FORM */}
+  <Card>
+    <CardContent className="p-4 grid gap-2">
+      <Input name="name" placeholder="Attività" onChange={handleChange} />
+      <Input name="assignee" placeholder="Risorsa" onChange={handleChange} />
+      <Input type="date" name="start" onChange={handleChange} />
+      <Input name="duration" type="number" placeholder="Durata (giorni)" onChange={handleChange} />
+      <Input name="effort" type="number" placeholder="Ore totali" onChange={handleChange} />
+      <Input name="dependency" placeholder="ID predecessore (FS)" onChange={handleChange} />
+
+      <Button onClick={addTask}>Aggiungi Task</Button>
+    </CardContent>
+  </Card>
+
+  {/* GANTT */}
+  <div className="grid gap-3">
+    {tasks.map(t => {
+      const offset = (new Date(t.start) - baseDate) / (1000 * 60 * 60 * 24);
+      return (
+        <div key={t.id}>
+          <div className="text-sm">
+            {t.name} ({t.assignee}) {t.dependency && `← ${t.dependency}`}
+          </div>
+          <div className="bg-gray-200 h-6 relative">
+            <div
+              className="bg-blue-600 h-6 absolute"
+              style={{
+                left: `${offset * 25}px`,
+                width: `${t.duration * 25}px`
+              }}
+            />
+          </div>
+        </div>
+      );
+    })}
+  </div>
+
+</div>
+
+); }
